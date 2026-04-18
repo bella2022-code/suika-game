@@ -1,0 +1,721 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>療癒合成遊戲 - 進階版</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            background: linear-gradient(135deg, #d4f1d4 0%, #e8f5f0 100%);
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            padding: 20px;
+        }
+
+        .container {
+            text-align: center;
+            background: rgba(255, 255, 255, 0.9);
+            padding: 30px;
+            border-radius: 20px;
+            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.1);
+            max-width: 600px;
+        }
+
+        h1 {
+            color: #5a9f7a;
+            margin-bottom: 10px;
+            font-size: 2.5em;
+        }
+
+        .subtitle {
+            color: #8ac89e;
+            margin-bottom: 20px;
+            font-size: 1em;
+        }
+
+        .info-bar {
+            display: flex;
+            justify-content: space-around;
+            gap: 20px;
+            margin-bottom: 20px;
+            flex-wrap: wrap;
+        }
+
+        .info-box {
+            background: linear-gradient(135deg, #d4f1d4 0%, #e8f5f0 100%);
+            padding: 15px 25px;
+            border-radius: 15px;
+            min-width: 120px;
+        }
+
+        .info-box label {
+            display: block;
+            font-size: 0.9em;
+            color: #7a9f8e;
+            margin-bottom: 5px;
+            font-weight: 600;
+        }
+
+        .info-box .value {
+            font-size: 1.8em;
+            font-weight: bold;
+            color: #5a9f7a;
+        }
+
+        .controls {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 20px;
+            justify-content: center;
+            flex-wrap: wrap;
+        }
+
+        button {
+            background: linear-gradient(135deg, #7ab89f 0%, #5a9f7a 100%);
+            color: white;
+            border: none;
+            padding: 12px 24px;
+            font-size: 1em;
+            border-radius: 10px;
+            cursor: pointer;
+            transition: transform 0.2s, box-shadow 0.2s;
+            font-weight: 600;
+        }
+
+        button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(90, 159, 122, 0.3);
+        }
+
+        button:active {
+            transform: translateY(0);
+        }
+
+        .mute-btn {
+            background: linear-gradient(135deg, #c4b5a0 0%, #a89d8a 100%);
+            padding: 10px 20px;
+            font-size: 0.9em;
+        }
+
+        .game-board {
+            position: relative;
+            background: linear-gradient(180deg, #f0fdf4 0%, #f5f5f0 100%);
+            border: 3px solid #b8dcc9;
+            border-radius: 15px;
+            width: 100%;
+            aspect-ratio: 4/5;
+            overflow: hidden;
+            box-shadow: inset 0 0 20px rgba(0, 0, 0, 0.05);
+            cursor: crosshair;
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+
+        .instructions {
+            margin-top: 20px;
+            color: #8ac89e;
+            font-size: 0.9em;
+            line-height: 1.6;
+        }
+
+        .celebration {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 1000;
+        }
+
+        .confetti {
+            position: absolute;
+            width: 10px;
+            height: 10px;
+            pointer-events: none;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>✨ 療癒合成遊戲</h1>
+        <p class="subtitle">點擊放置生物，相同的合併進化吧！</p>
+
+        <div class="info-bar">
+            <div class="info-box">
+                <label>分數</label>
+                <div class="value" id="score">0</div>
+            </div>
+            <div class="info-box">
+                <label>最大生物</label>
+                <div class="value" id="maxLevel">1</div>
+            </div>
+        </div>
+
+        <div class="controls">
+            <button onclick="startGame('easy')">🌱 簡單版</button>
+            <button onclick="startGame('hard')">⚡ 困難版</button>
+            <button onclick="resetGame()">重新開始</button>
+            <button class="mute-btn" onclick="toggleMute()" id="muteBtn">🔊 靜音</button>
+        </div>
+
+        <div class="game-board" id="gameBoard"></div>
+
+        <div class="instructions">
+            <p>💡 相同的生物碰撞時會合併進化</p>
+            <p>🎉 進化到一定程度會有驚喜</p>
+        </div>
+    </div>
+
+    <div class="celebration" id="celebration"></div>
+
+    <script>
+        // 遊戲配置 - 更穩定的物理參數
+        const GRAVITY = 0.4;
+        const FRICTION = 0.95; // 更高的摩擦力，物體快速停止
+        const BOUNCE = 0.05; // 極低反彈，幾乎不跳
+        const DAMPING = 0.92; // 阻尼系數，減少運動
+        const MERGE_DISTANCE = 25;
+        const MAX_CREATURES = 20; // 最多20個物體
+
+        // 生物配置（10級）- 使用和諧的五聲音階
+        // C5=523, D5=587, E5=659, G5=784, A5=880, C6=1047, D6=1175, E6=1319, G6=1568, A6=1760
+        const creatures = [
+            { level: 1, name: '種子', color: '#A4C969', emoji: '🌰', size: 25, frequency: 523, imageUrl: null },
+            { level: 2, name: '草', color: '#8BC34A', emoji: '🌾', size: 30, frequency: 587, imageUrl: null },
+            { level: 3, name: '花', color: '#FFB6D9', emoji: '🌸', size: 35, frequency: 659, imageUrl: null },
+            { level: 4, name: '蜜蜂', color: '#FFD700', emoji: '🐝', size: 40, frequency: 784, imageUrl: null },
+            { level: 5, name: '蝴蝶', color: '#FF69B4', emoji: '🦋', size: 45, frequency: 880, imageUrl: null },
+            { level: 6, name: '兔子', color: '#FFC0CB', emoji: '🐰', size: 50, frequency: 1047, imageUrl: null },
+            { level: 7, name: '鹿', color: '#D2B48C', emoji: '🦌', size: 55, frequency: 1175, imageUrl: null },
+            { level: 8, name: '狼', color: '#8B7355', emoji: '🐺', size: 60, frequency: 1319, imageUrl: null },
+            { level: 9, name: '大樹', color: '#228B22', emoji: '🌳', size: 65, frequency: 1568, imageUrl: null },
+            { level: 10, name: '地球', color: '#4169E1', emoji: '🌍', size: 70, frequency: 1760, imageUrl: null }
+        ];
+
+        // 預加載圖片
+        const imageCache = {};
+
+        class GameObject {
+            constructor(x, y, level) {
+                this.x = x;
+                this.y = y;
+                this.level = level;
+                this.vx = 0;
+                this.vy = 0;
+                this.merged = false;
+                this.mergeTimer = 0;
+                this.creatureData = creatures[level - 1];
+                this.isSliding = false; // 防止重複碰撞
+                this.lastCollisionTime = 0;
+            }
+
+            update(canvas, objects) {
+                // 重力
+                this.vy += GRAVITY;
+
+                // 邊界碰撞
+                if (this.x + this.creatureData.size > canvas.width) {
+                    this.x = canvas.width - this.creatureData.size;
+                    this.vx *= -BOUNCE;
+                }
+                if (this.x - this.creatureData.size < 0) {
+                    this.x = this.creatureData.size;
+                    this.vx *= -BOUNCE;
+                }
+                if (this.y + this.creatureData.size > canvas.height) {
+                    this.y = canvas.height - this.creatureData.size;
+                    this.vy *= -BOUNCE;
+                    // 額外的摩擦力，讓物體更快穩定
+                    this.vy *= 0.8;
+                }
+                if (this.y - this.creatureData.size < 0) {
+                    this.y = this.creatureData.size;
+                    this.vy *= -BOUNCE;
+                }
+
+                // 應用速度
+                this.x += this.vx;
+                this.y += this.vy;
+
+                // 摩擦力 + 阻尼
+                this.vx *= FRICTION;
+                this.vy *= FRICTION;
+                this.vx *= DAMPING;
+                this.vy *= DAMPING;
+
+                // 當速度非常小時，完全停止
+                if (Math.abs(this.vx) < 0.05) this.vx = 0;
+                if (Math.abs(this.vy) < 0.05) this.vy = 0;
+
+                // 物體碰撞
+                const now = Date.now();
+                for (let obj of objects) {
+                    if (obj === this || obj.merged) continue;
+
+                    const dx = obj.x - this.x;
+                    const dy = obj.y - this.y;
+                    const distance = Math.sqrt(dx * dx + dy * dy);
+                    const minDist = this.creatureData.size + obj.creatureData.size;
+
+                    if (distance < minDist) {
+                        // 檢查是否可以合併
+                        if (this.level === obj.level && !this.merged && !obj.merged) {
+                            this.merged = true;
+                            obj.merged = true;
+                            return { merge: true, with: obj };
+                        } else {
+                            // 碰撞處理 - 改進滑動效果，避免振動
+                            const angle = Math.atan2(dy, dx);
+                            const overlap = minDist - distance;
+
+                            // 檢查是否在靜止狀態（兩個物體速度都很低）
+                            const isAtRest = Math.abs(this.vy) < 0.2 && Math.abs(obj.vy) < 0.2;
+
+                            // 只在需要時分開物體（如果剛剛碰撞）
+                            if (now - this.lastCollisionTime > 50) {
+                                // 分開物體（較小的分離距離以避免彈跳）
+                                const separationAmount = overlap * 0.3;
+                                this.x -= Math.cos(angle) * separationAmount;
+                                this.y -= Math.sin(angle) * separationAmount;
+                                obj.x += Math.cos(angle) * separationAmount;
+                                obj.y += Math.sin(angle) * separationAmount;
+                            }
+
+                            // 只在物體剛著陸時給予側向速度（避免持續振動）
+                            if (this.y < obj.y && Math.abs(this.vx) < 1.5 && !isAtRest && now - this.lastCollisionTime > 100) {
+                                // 給予側向速度使其滑動
+                                const slideDirection = dx > 0 ? 1 : -1;
+                                this.vx = slideDirection * 1.2;
+                                this.lastCollisionTime = now;
+                            }
+                        }
+                    }
+                }
+
+                return null;
+            }
+
+            draw(ctx) {
+                const data = this.creatureData;
+
+                // 如果有圖片，繪製圖片；否則繪製emoji
+                if (data.imageUrl && imageCache[data.imageUrl]) {
+                    const img = imageCache[data.imageUrl];
+                    ctx.globalAlpha = 0.95;
+                    ctx.drawImage(img, this.x - data.size, this.y - data.size, data.size * 2, data.size * 2);
+                    ctx.globalAlpha = 1;
+                } else {
+                    // 繪製背景圓形
+                    ctx.fillStyle = data.color;
+                    ctx.globalAlpha = 0.9;
+                    ctx.beginPath();
+                    ctx.arc(this.x, this.y, data.size, 0, Math.PI * 2);
+                    ctx.fill();
+
+                    // 繪製邊框
+                    ctx.strokeStyle = 'rgba(255, 255, 255, 0.5)';
+                    ctx.lineWidth = 2;
+                    ctx.stroke();
+
+                    // 繪製emoji
+                    ctx.globalAlpha = 1;
+                    ctx.font = `${data.size * 1.3}px Arial`;
+                    ctx.textAlign = 'center';
+                    ctx.textBaseline = 'middle';
+                    ctx.fillText(data.emoji, this.x, this.y);
+                }
+            }
+        }
+
+        let canvas, ctx;
+        let objects = [];
+        let score = 0;
+        let maxLevel = 1;
+        let nextDropLevel = 1;
+        let isMuted = false;
+        let audioContext;
+        let gameMode = null;
+        let deerMergeCount = 0;
+        let gameOver = false;
+        let gameOverReason = '';
+        let warningLineY = 0;
+
+        function init() {
+            const board = document.getElementById('gameBoard');
+            canvas = document.createElement('canvas');
+            canvas.width = board.clientWidth;
+            canvas.height = board.clientHeight;
+            board.appendChild(canvas);
+            ctx = canvas.getContext('2d');
+
+            // 設置警戒線位置（高度60%）
+            warningLineY = canvas.height * 0.6;
+
+            try {
+                audioContext = new (window.AudioContext || window.webkitAudioContext)();
+            } catch(e) {
+                console.log('Audio not supported');
+            }
+
+            canvas.addEventListener('click', addObject);
+            gameLoop();
+        }
+
+        function startGame(mode) {
+            gameMode = mode;
+            nextDropLevel = 1;
+            deerMergeCount = 0;
+            resetGame();
+        }
+
+        function getRandomDropLevel() {
+            if (gameMode === 'easy') {
+                return 1;
+            } else {
+                // 困難版只掉1-3級（種子、草、花）
+                return Math.floor(Math.random() * 3) + 1;
+            }
+        }
+
+        function addObject(e) {
+            if (gameOver) {
+                return;
+            }
+
+            // 如果沒選擇模式，自動選擇困難版
+            if (!gameMode) {
+                gameMode = 'hard';
+            }
+
+            // 檢查物體數量限制
+            if (objects.length >= MAX_CREATURES) {
+                gameOver = true;
+                gameOverReason = `物體已達上限 (${MAX_CREATURES} 個)`;
+                return;
+            }
+
+            const rect = canvas.getBoundingClientRect();
+            const x = (e.clientX - rect.left) * (canvas.width / rect.width);
+            const y = (e.clientY - rect.top) * (canvas.height / rect.height);
+
+            const level = gameMode === 'easy' ? 1 : getRandomDropLevel();
+            const obj = new GameObject(x, Math.max(level === 1 ? 50 : y, 50), level);
+            objects.push(obj);
+            nextDropLevel = level;
+        }
+
+        function gameLoop() {
+            if (gameOver) {
+                draw();
+                showGameOverModal();
+                return;
+            }
+
+            // 更新物體
+            for (let i = 0; i < objects.length; i++) {
+                const result = objects[i].update(canvas, objects);
+                if (result && result.merge) {
+                    const newLevel = objects[i].level + 1;
+                    if (newLevel <= 10) {
+                        const newObj = new GameObject(
+                            (objects[i].x + result.with.x) / 2,
+                            (objects[i].y + result.with.y) / 2,
+                            newLevel
+                        );
+                        objects.push(newObj);
+
+                        score += newLevel * 10;
+                        maxLevel = Math.max(maxLevel, newLevel);
+
+                        playSound(newLevel);
+
+                        if (newLevel === 7) {
+                            celebrateWithConfetti('normal');
+                        } else if (newLevel === 8) {
+                            celebrateWithConfetti('wolf');
+                        } else if (newLevel === 10) {
+                            celebrateWithConfetti('earth');
+                            createFireworks(objects[objects.length - 1].x, objects[objects.length - 1].y);
+                            showEarthAchievementMessage();
+                        }
+
+                        if (newLevel === 7) {
+                            deerMergeCount++;
+                        }
+                    }
+                }
+            }
+
+            objects = objects.filter(obj => !obj.merged);
+
+            // 檢查是否有穩定的物體堆積超過警戒線
+            // 只檢查那些完全停下來的物體（速度接近0且已著陸）
+            let hasStableObjectAboveLine = false;
+            for (let obj of objects) {
+                if (Math.abs(obj.vx) < 0.1 && Math.abs(obj.vy) < 0.1) { // 物體完全停止
+                    const topOfObj = obj.y - obj.creatureData.size;
+                    if (topOfObj < warningLineY) {
+                        hasStableObjectAboveLine = true;
+                        break;
+                    }
+                }
+            }
+
+            if (hasStableObjectAboveLine) {
+                gameOver = true;
+                gameOverReason = '物體堆積過高！遊戲結束';
+            }
+
+            draw();
+            requestAnimationFrame(gameLoop);
+        }
+
+        function draw() {
+            ctx.fillStyle = '#f0fdf4';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            ctx.strokeStyle = 'rgba(200, 220, 200, 0.2)';
+            ctx.lineWidth = 1;
+            for (let i = 0; i < canvas.width; i += 50) {
+                ctx.beginPath();
+                ctx.moveTo(i, 0);
+                ctx.lineTo(i, canvas.height);
+                ctx.stroke();
+            }
+            for (let i = 0; i < canvas.height; i += 50) {
+                ctx.beginPath();
+                ctx.moveTo(0, i);
+                ctx.lineTo(canvas.width, i);
+                ctx.stroke();
+            }
+
+            for (let obj of objects) {
+                obj.draw(ctx);
+            }
+
+            // 繪製警戒線
+            ctx.strokeStyle = '#FF6B6B';
+            ctx.lineWidth = 3;
+            ctx.setLineDash([10, 5]); // 虛線效果
+            ctx.beginPath();
+            ctx.moveTo(0, warningLineY);
+            ctx.lineTo(canvas.width, warningLineY);
+            ctx.stroke();
+            ctx.setLineDash([]); // 恢復實線
+
+            // 如果遊戲結束，顯示遊戲結束蓋層
+            if (gameOver) {
+                ctx.fillStyle = 'rgba(0, 0, 0, 0.5)';
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+            }
+
+            document.getElementById('score').textContent = score;
+            document.getElementById('maxLevel').textContent = maxLevel;
+        }
+
+        function celebrateWithConfetti(type = 'normal') {
+            const celebration = document.getElementById('celebration');
+            let count = 30;
+            let colors = ['#A4C969', '#8BC34A', '#FFB6D9', '#FFD700'];
+
+            if (type === 'wolf') {
+                count = 50;
+                colors = ['#FFD700', '#FFC700', '#FFB700', '#FFA700'];
+            } else if (type === 'earth') {
+                count = 60;
+                colors = ['#FFD700', '#FFC700', '#FFB700', '#FF6B6B', '#FF5252'];
+            }
+
+            for (let i = 0; i < count; i++) {
+                const confetti = document.createElement('div');
+                confetti.className = 'confetti';
+                confetti.style.left = Math.random() * 100 + '%';
+                confetti.style.top = '-10px';
+                confetti.style.background = colors[Math.floor(Math.random() * colors.length)];
+                confetti.style.borderRadius = '50%';
+
+                celebration.appendChild(confetti);
+
+                let top = -10;
+                const duration = 2000 + Math.random() * 1000;
+                const startTime = Date.now();
+
+                function animateConfetti() {
+                    const elapsed = Date.now() - startTime;
+                    const progress = elapsed / duration;
+
+                    if (progress < 1) {
+                        top = progress * (window.innerHeight + 20);
+                        confetti.style.top = top + 'px';
+                        confetti.style.opacity = 1 - progress;
+                        requestAnimationFrame(animateConfetti);
+                    } else {
+                        confetti.remove();
+                    }
+                }
+
+                animateConfetti();
+            }
+        }
+
+        function createFireworks(x, y) {
+            const celebration = document.getElementById('celebration');
+
+            for (let i = 0; i < 40; i++) {
+                const spark = document.createElement('div');
+                spark.className = 'confetti';
+                spark.style.left = (x / canvas.width * 100) + '%';
+                spark.style.top = (y / canvas.height * 100) + '%';
+                spark.style.width = '5px';
+                spark.style.height = '5px';
+                spark.style.background = ['#FF6B6B', '#FF5252', '#FFD700', '#FFC700'][Math.floor(Math.random() * 4)];
+                spark.style.borderRadius = '50%';
+                spark.style.position = 'fixed';
+
+                celebration.appendChild(spark);
+
+                const angle = (Math.random() * Math.PI * 2);
+                const velocity = 3 + Math.random() * 4;
+                const vx = Math.cos(angle) * velocity;
+                const vy = Math.sin(angle) * velocity;
+
+                let startX = x;
+                let startY = y;
+                let startTime = Date.now();
+                const duration = 800;
+
+                function animate() {
+                    const elapsed = Date.now() - startTime;
+                    const progress = elapsed / duration;
+
+                    if (progress < 1) {
+                        const currentX = startX + vx * (elapsed / 16) * 2;
+                        const currentY = startY + vy * (elapsed / 16) * 2 + (elapsed / 16) * 0.3;
+
+                        spark.style.left = (currentX / canvas.width * 100) + '%';
+                        spark.style.top = (currentY / canvas.height * 100) + '%';
+                        spark.style.opacity = 1 - progress;
+                        requestAnimationFrame(animate);
+                    } else {
+                        spark.remove();
+                    }
+                }
+
+                animate();
+            }
+        }
+
+        function playSound(level) {
+            if (isMuted || !audioContext) return;
+
+            const now = audioContext.currentTime;
+            const osc = audioContext.createOscillator();
+            const gain = audioContext.createGain();
+
+            osc.connect(gain);
+            gain.connect(audioContext.destination);
+
+            const freq = creatures[level - 1].frequency;
+            osc.frequency.setValueAtTime(freq, now);
+            gain.gain.setValueAtTime(0.3, now);
+            gain.gain.exponentialRampToValueAtTime(0.01, now + 0.3);
+
+            osc.start(now);
+            osc.stop(now + 0.3);
+        }
+
+        function toggleMute() {
+            isMuted = !isMuted;
+            document.getElementById('muteBtn').textContent = isMuted ? '🔇 靜音' : '🔊 靜音';
+        }
+
+        function showEarthAchievementMessage() {
+            const achievement = document.createElement('div');
+            achievement.style.position = 'fixed';
+            achievement.style.top = '50%';
+            achievement.style.left = '50%';
+            achievement.style.transform = 'translate(-50%, -50%)';
+            achievement.style.background = 'linear-gradient(135deg, #4169E1 0%, #1E90FF 100%)';
+            achievement.style.color = 'white';
+            achievement.style.padding = '50px 60px';
+            achievement.style.borderRadius = '20px';
+            achievement.style.boxShadow = '0 10px 50px rgba(65, 105, 225, 0.5)';
+            achievement.style.zIndex = '1001';
+            achievement.style.textAlign = 'center';
+            achievement.style.fontSize = '2em';
+            achievement.style.fontWeight = 'bold';
+
+            achievement.innerHTML = '🌍 歡迎進化成地球 🌍<br><span style="font-size: 0.6em; margin-top: 20px; display: block;">你已達到最高進化！</span>';
+
+            document.body.appendChild(achievement);
+
+            // 3秒後自動消失
+            setTimeout(() => {
+                achievement.remove();
+            }, 3000);
+        }
+
+        function showGameOverModal() {
+            const modal = document.createElement('div');
+            modal.style.position = 'fixed';
+            modal.style.top = '50%';
+            modal.style.left = '50%';
+            modal.style.transform = 'translate(-50%, -50%)';
+            modal.style.background = 'white';
+            modal.style.padding = '30px';
+            modal.style.borderRadius = '15px';
+            modal.style.boxShadow = '0 10px 40px rgba(0,0,0,0.3)';
+            modal.style.zIndex = '1001';
+            modal.style.textAlign = 'center';
+            modal.id = 'gameOverModal';
+
+            modal.innerHTML = `
+                <h2 style="color: #5a9f7a; margin-bottom: 20px;">遊戲結束！</h2>
+                <p style="font-size: 1.1em; color: #666; margin-bottom: 10px;">${gameOverReason}</p>
+                <p style="font-size: 1.2em; color: #666; margin-bottom: 10px;">最終分數: <strong>${score}</strong></p>
+                <p style="font-size: 1.1em; color: #888; margin-bottom: 30px;">最高等級: <strong>${maxLevel}</strong></p>
+                <button onclick="location.reload()" style="background: linear-gradient(135deg, #7ab89f 0%, #5a9f7a 100%); color: white; border: none; padding: 12px 30px; font-size: 1em; border-radius: 10px; cursor: pointer; font-weight: 600;">重新開始</button>
+            `;
+
+            document.body.appendChild(modal);
+        }
+
+        function resetGame() {
+            document.getElementById('gameBoard').innerHTML = '';
+            objects = [];
+            score = 0;
+            maxLevel = 1;
+            nextDropLevel = 1;
+            gameOver = false;
+            gameOverReason = '';
+            init();
+        }
+
+        // 加載圖片函數
+        function loadCreatureImage(level, imageUrl) {
+            const img = new Image();
+            img.onload = function() {
+                imageCache[imageUrl] = img;
+                creatures[level - 1].imageUrl = imageUrl;
+            };
+            img.src = imageUrl;
+        }
+
+        init();
+    </script>
+</body>
+</html>
